@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { button, ErrorNotice, Field, panel } from "../components/ui/controls";
 import { loginSchema, type LoginInput, useLogin } from "../features/login";
 import { useAuth } from "../store/auth";
+import { Brand } from "../components/layout/Brand";
 
 export function Login(): JSX.Element {
 	const { token, expired } = useAuth();
@@ -22,10 +23,12 @@ export function Login(): JSX.Element {
 	if (token) return <Navigate replace to="/" />;
 
 	return (
-		<main className="grid min-h-screen place-items-center p-5">
-			<section className={`${panel} w-full max-w-md p-8`}>
-				<p className="font-semibold text-blue-800">Агентство нерухомості</p>
-				<h1 className="mt-2 text-3xl font-bold tracking-tight">
+		<main className="grid min-h-screen place-items-center bg-linear-to-br from-sky-100 via-sky-50 to-yellow-50 p-5">
+			<section
+				className={`${panel} w-full max-w-md border-t-4 border-t-yellow-300 p-8`}
+			>
+				<Brand />
+				<h1 className="mt-6 text-3xl font-bold tracking-tight">
 					Вхід до кабінету
 				</h1>
 				{expired && (

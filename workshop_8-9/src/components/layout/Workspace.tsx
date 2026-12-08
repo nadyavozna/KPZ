@@ -2,6 +2,7 @@ import type { JSX } from "react";
 import { Link, Navigate, Outlet } from "@tanstack/react-router";
 import { useAuth } from "../../store/auth";
 import { useNotice } from "../../store/notice";
+import { Brand } from "./Brand";
 
 const links = [
 	{ to: "/", label: "Головна" },
@@ -17,14 +18,9 @@ export function Workspace(): JSX.Element {
 
 	return (
 		<div className="min-h-screen lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
-			<aside className="flex flex-col bg-slate-950 px-5 py-6 text-white lg:sticky lg:top-0 lg:h-screen">
+			<aside className="flex flex-col border-b border-sky-200 bg-sky-100 px-5 py-6 text-sky-950 lg:border-r lg:border-b-0 lg:sticky lg:top-0 lg:h-screen">
 				<Link className="mb-6 block px-3 lg:mb-10" to="/">
-					<span className="block text-lg font-bold tracking-tight">
-						Агентство нерухомості
-					</span>
-					<span className="mt-1 block text-xs text-slate-300">
-						Робочий кабінет
-					</span>
+					<Brand />
 				</Link>
 				<nav
 					aria-label="Основна навігація"
@@ -34,10 +30,10 @@ export function Workspace(): JSX.Element {
 						<Link
 							key={to}
 							activeOptions={{ exact: to === "/" }}
-							className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-200 hover:bg-slate-800"
+							className="rounded-lg px-3 py-2.5 text-sm font-medium text-sky-950 hover:bg-sky-200"
 							to={to}
 							activeProps={{
-								className: "bg-blue-700 text-white",
+								className: "bg-yellow-200 font-semibold hover:bg-yellow-300",
 								"aria-current": "page",
 							}}
 							onClick={() => {
@@ -49,7 +45,7 @@ export function Workspace(): JSX.Element {
 					))}
 				</nav>
 				<button
-					className="mt-4 rounded-lg px-3 py-2.5 text-left text-sm text-slate-200 hover:bg-slate-800 lg:mt-auto"
+					className="mt-4 rounded-lg px-3 py-2.5 text-left text-sm text-sky-950 hover:bg-sky-200 lg:mt-auto"
 					type="button"
 					onClick={() => {
 						setMessage("");

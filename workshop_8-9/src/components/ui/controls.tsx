@@ -1,12 +1,12 @@
 import type { JSX, ReactNode } from "react";
 
 export const button =
-	"inline-flex min-h-10 items-center justify-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50";
+	"inline-flex min-h-10 items-center justify-center rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50";
 export const secondary =
 	"inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 export const input =
 	"mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 aria-invalid:border-red-600";
-export const panel = "rounded-xl border border-slate-200 bg-white shadow-sm";
+export const panel = "rounded-xl border border-sky-200 bg-white shadow-sm";
 
 export function Field({
 	name,
@@ -39,7 +39,7 @@ export function Loading(): JSX.Element {
 		<p className="flex items-center gap-3 py-4 text-slate-600" role="status">
 			<span
 				aria-hidden="true"
-				className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-blue-700"
+				className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-sky-700"
 			/>
 			Завантаження…
 		</p>

@@ -18,7 +18,7 @@ function RecordsTable({
 	return (
 		<div className={`${panel} overflow-x-auto`}>
 			<table className="w-full min-w-max text-left text-sm">
-				<thead className="bg-slate-100 text-slate-700">
+				<thead className="bg-sky-100 text-sky-950">
 					<tr>
 						{headers.map((header) => (
 							<th
@@ -33,7 +33,7 @@ function RecordsTable({
 				</thead>
 				<tbody className="divide-y divide-slate-200">
 					{rows.map(({ id, cells }) => (
-						<tr key={id} className="hover:bg-slate-50">
+						<tr key={id} className="hover:bg-sky-50">
 							{headers.map((header, index) => (
 								<td key={header} className="px-5 py-3.5">
 									{cells[index]}
@@ -74,7 +74,7 @@ export function ClientsList(): JSX.Element {
 							row.phone,
 							<Link
 								aria-label={`Відкрити клієнта №${row.id}`}
-								className="font-semibold text-blue-800 hover:underline"
+								className="font-semibold text-sky-900 hover:underline"
 								params={{ clientId: String(row.id) }}
 								to="/clients/$clientId"
 							>
@@ -121,7 +121,7 @@ export function ContractsList(): JSX.Element {
 							amountFormat.format(row.budget),
 							<Link
 								aria-label={`Відкрити договір №${row.id}`}
-								className="font-semibold text-blue-800 hover:underline"
+								className="font-semibold text-sky-900 hover:underline"
 								params={{ contractId: String(row.id) }}
 								to="/contracts/$contractId"
 							>
