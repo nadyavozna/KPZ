@@ -1,225 +1,339 @@
-# SE backend boilerplate (Express · TypeORM · PostgreSQL · TypeScript)
+# Лабораторно-практична робота №6
 
-REST API з JWT-авторизацією й ролями: бекенд для лабораторних курсу «Конструювання програмного забезпечення». Це форк [mkosir/typeorm-express-typescript](https://github.com/mkosir/typeorm-express-typescript) з виправленнями для навчання й Windows (див. [«Чим відрізняється від оригіналу»](#11-чим-відрізняється-від-оригіналу)). Фронтенд до нього: [se-frontend-boilerplate](https://github.com/University-of-Intelligent-Technologies/se-frontend-boilerplate).
+## Впровадження сервісного шару, валідації та DTO
 
-## 1. Що встановити
+## 1. Опис проєкту
 
-|         | Windows                                                                                                                                                                                                            | macOS / Linux                                                              |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| Git     | [git-scm.com](https://git-scm.com/download/win), налаштування за замовчуванням                                                                                                                                     | macOS: `xcode-select --install` або `brew install git`; Linux: пакет `git` |
-| Node.js | [nodejs.org](https://nodejs.org/), **22 або 24 LTS** (перевірено на 20, 22, 24); npm встановиться разом                                                                                                            | те саме, або `nvm install 22`                                              |
-| Docker  | [Docker Desktop](https://www.docker.com/products/docker-desktop/) з **WSL 2** (Windows 10 22H2 / 11, у BIOS увімкнена віртуалізація). Після встановлення запустіть Docker Desktop і дочекайтеся **Engine running** | macOS: Docker Desktop; Linux: Docker Engine + плагін `docker compose`      |
-| IDE     | WebStorm або VS Code                                                                                                                                                                                               | те саме                                                                    |
+Проєкт реалізує REST API для системи обліку клієнтів та договорів агентства нерухомості.
 
-Перевірка (PowerShell або термінал): `git --version`, `node -v`, `docker version`, `docker compose version` — кожна команда виводить версію без помилок.
+Серверну частину розроблено з використанням **Node.js**, **Express.js**, **TypeScript**, **TypeORM** та **PostgreSQL**.
 
-## 2. Клонування
+Метою роботи було вдосконалення архітектури наявного бекенд-додатку шляхом розділення відповідальності між шарами, перенесення логіки роботи з базою даних у сервіси, перевірки вхідних даних за допомогою middleware та формування контрольованих відповідей API за допомогою DTO.
+
+## 2. Реалізація сервісного шару
+
+Для винесення логіки взаємодії з базою даних із контролерів створено окремі класи сервісів у каталозі `src/services`.
+
+У проєкті реалізовано такі сервіси:
+
+- `ClientService.ts` — робота з клієнтами;
+- `ContractService.ts` — робота з договорами та пов’язаними клієнтами;
+- `UserService.ts` — робота з користувачами системи.
+
+### ClientService
+
+Містить такі методи:
+
+- `create()` — створення клієнта;
+- `findAll()` — отримання списку клієнтів;
+- `findOne()` — пошук клієнта за ідентифікатором;
+- `update()` — оновлення даних клієнта;
+- `delete()` — видалення клієнта.
+
+### ContractService
+
+Містить такі методи:
+
+- `create()` — створення договору з прив’язкою до наявного клієнта;
+- `findAll()` — отримання списку договорів разом із пов’язаними клієнтами;
+- `findOne()` — пошук договору за ідентифікатором;
+- `update()` — оновлення даних договору;
+- `delete()` — видалення договору.
+
+### UserService
+
+Відповідає за операції з користувачами: отримання списку та окремого користувача, оновлення й видалення, реєстрацію, авторизацію та зміну пароля.
+
+Під час отримання публічної інформації про користувачів пароль не включається до вибірки. Для авторизації сервіс отримує хеш пароля та перевіряє його відповідність введеному значенню.
+
+### Приклад реалізації ClientService
+
+```typescript
+import { getRepository } from 'typeorm';
+import { Client } from 'orm/entities/clients/Client';
+import { CustomError } from 'utils/response/custom-error/CustomError';
+
+export class ClientService {
+  private clientRepository = getRepository(Client);
+
+  async create(data: Partial<Client>): Promise<Client> {
+    const client = this.clientRepository.create(data);
+    await this.clientRepository.save(client);
+    return client;
+  }
+
+  async findAll(): Promise<Client[]> {
+    return this.clientRepository.find();
+  }
+
+  async findOne(id: string): Promise<Client> {
+    const client = await this.clientRepository.findOne({ where: { id } });
+
+    if (!client) {
+      throw new CustomError(
+        404,
+        'General',
+        `Client with id:${id} not found.`,
+        ['Client not found.']
+      );
+    }
+
+    return client;
+  }
+}
+```
+
+Інші методи сервісу виконують оновлення та видалення записів із попередньою перевіркою існування клієнта. Для обробки помилок збереження або видалення використовуються об’єкти `CustomError`.
+
+Після рефакторингу контролери клієнтів, договорів, користувачів та авторизації звертаються до відповідних сервісів. Прямі виклики репозиторіїв і логіка роботи з базою даних винесені з робочих контролерів.
+
+## 3. Валідація вхідних даних через Middleware
+
+Для перевірки даних, які надходять у запитах API, використовується бібліотека `validator`. Валідація реалізована у вигляді окремих middleware-функцій, розміщених у каталозі `src/middleware/validation`.
+
+Створено валідатори для операцій створення та редагування клієнтів:
+
+- `clients/validatorCreate.ts`;
+- `clients/validatorEdit.ts`.
+
+Також створено валідатори для договорів:
+
+- `contracts/validatorCreate.ts`;
+- `contracts/validatorEdit.ts`.
+
+У перевірках клієнтів контролюються:
+
+- обов’язкові поля;
+- довжина текстових значень;
+- коректність електронної пошти;
+- коректність номера телефону.
+
+Під час перевірки договорів контролюються:
+
+- наявність і коректність дати `timec`;
+- додатне ціле значення `client_id`;
+- додатне ціле значення `code_id`;
+- наявність `status` та допустима довжина значення;
+- додатне числове значення `budget`;
+- наявність `locationrealty` і `typerealty` та допустима довжина цих значень.
+
+У разі виявлення некоректних даних middleware формує помилку `CustomError` зі статусом `400` і типом `Validation`. Помилка передається до загального обробника помилок, який формує відповідь API.
+
+Валідаційні middleware підключені до маршрутів до виклику контролерів. Наприклад, для клієнтів перевірка виконується перед обробниками `POST` та `PATCH`, а для договорів — перед обробниками `POST` та `PATCH`.
+
+### Приклад підключення валідатора до маршрутів
+
+```typescript
+import { Router } from 'express';
+
+import { create, list, show, edit, destroy } from 'controllers/clients';
+import validatorCreate from 'middleware/validation/clients/validatorCreate';
+import validatorEdit from 'middleware/validation/clients/validatorEdit';
+
+const router = Router();
+
+router.post('/', validatorCreate, create);
+router.get('/', list);
+router.get('/:id([0-9]+)', show);
+router.patch('/:id([0-9]+)', validatorEdit, edit);
+router.delete('/:id([0-9]+)', destroy);
+```
+
+У результаті некоректний запит відхиляється до виконання логіки контролера та не передається на збереження до бази даних.
+
+## 4. Формування відповідей за допомогою DTO
+
+Для контролю структури відповідей API створено класи DTO у каталозі `src/dto`:
+
+- `ClientResponseDTO.ts`;
+- `ContractResponseDTO.ts`.
+
+### ClientResponseDTO
+
+Визначає публічні поля клієнта:
+
+- `id`;
+- `fullname`;
+- `passportnum`;
+- `address`;
+- `email`;
+- `phone`.
+
+### ContractResponseDTO
+
+Визначає поля договору:
+
+- `id`;
+- `timec`;
+- `client_id`;
+- `client`;
+- `code_id`;
+- `status`;
+- `budget`;
+- `locationrealty`;
+- `typerealty`.
+
+Якщо договір містить пов’язаний об’єкт клієнта, він також перетворюється на `ClientResponseDTO`. Таким чином, вкладений об’єкт клієнта повертається у контрольованому форматі.
+
+### Приклад реалізації ClientResponseDTO
+
+```typescript
+import { Client } from 'orm/entities/clients/Client';
+
+export class ClientResponseDTO {
+  id: number;
+  fullname: string;
+  passportnum: string;
+  address: string;
+  email: string;
+  phone: string;
+
+  constructor(client: Client) {
+    this.id = client.id;
+    this.fullname = client.fullname;
+    this.passportnum = client.passportnum;
+    this.address = client.address;
+    this.email = client.email;
+    this.phone = client.phone;
+  }
+}
+```
+
+### Приклад реалізації ContractResponseDTO
+
+```typescript
+import { Contract } from 'orm/entities/contracts/Contract';
+import { ClientResponseDTO } from './ClientResponseDTO';
+
+export class ContractResponseDTO {
+  id: number;
+  timec: Date;
+  client_id: number;
+  client: ClientResponseDTO;
+  code_id: number;
+  status: string;
+  budget: number;
+  locationrealty: string;
+  typerealty: string;
+
+  constructor(contract: Contract) {
+    this.id = contract.id;
+    this.timec = contract.timec;
+    this.client_id = contract.client_id;
+    this.client = contract.client
+      ? new ClientResponseDTO(contract.client)
+      : null;
+    this.code_id = contract.code_id;
+    this.status = contract.status;
+    this.budget = contract.budget;
+    this.locationrealty = contract.locationrealty;
+    this.typerealty = contract.typerealty;
+  }
+}
+```
+
+DTO використовуються в контролерах створення, отримання списку та отримання окремого запису для клієнтів і договорів. Завдяки цьому клієнт API отримує лише визначені поля, а внутрішня структура entity не повертається безпосередньо.
+
+## 5. Розподіл відповідальності між шарами
+
+У результаті рефакторингу архітектура додатку має такий розподіл відповідальності:
+
+- **Middleware** — перевіряє вхідні дані запиту до виконання контролера. У разі помилки формує `CustomError` зі статусом `400`.
+- **Controller** — приймає HTTP-запит, отримує параметри та дані запиту, викликає відповідний метод сервісу, за потреби перетворює отриману entity на DTO та формує HTTP-відповідь.
+- **Service** — містить логіку роботи з конкретною сутністю, виконує операції створення, пошуку, оновлення та видалення, а також перевірки, необхідні для виконання бізнес-операцій.
+- **Repository** — забезпечує доступ до бази даних через TypeORM. Сервіс використовує репозиторій для отримання, створення, збереження та видалення entity.
+
+Такий поділ зменшує навантаження на контролери, спрощує підтримку коду та робить логіку роботи з даними більш структурованою.
+
+## 6. REST API та перевірка роботи
+
+**Базовий шлях API:** `/v1`
+
+### Клієнти — `/v1/clients`
+
+| Метод | Маршрут | Опис |
+|---|---|---|
+| `GET` | `/v1/clients` | Отримати список клієнтів |
+| `GET` | `/v1/clients/:id` | Отримати клієнта за ідентифікатором |
+| `POST` | `/v1/clients` | Створити клієнта з перевіркою вхідних даних |
+| `PATCH` | `/v1/clients/:id` | Оновити клієнта з перевіркою вхідних даних |
+| `DELETE` | `/v1/clients/:id` | Видалити клієнта |
+
+### Договори — `/v1/contracts`
+
+| Метод | Маршрут | Опис |
+|---|---|---|
+| `GET` | `/v1/contracts` | Отримати список договорів із пов’язаними клієнтами |
+| `GET` | `/v1/contracts/:id` | Отримати договір за ідентифікатором |
+| `POST` | `/v1/contracts` | Створити договір із перевіркою вхідних даних |
+| `PATCH` | `/v1/contracts/:id` | Оновити договір із перевіркою вхідних даних |
+| `DELETE` | `/v1/contracts/:id` | Видалити договір |
+
+### Результати тестування в Postman
+
+Під час тестування в Postman перевірено такі сценарії:
+
+1. **Отримання списку клієнтів.** Запит `GET /v1/clients` успішно повертає список клієнтів. Дані у відповіді мають структуру `ClientResponseDTO`.
+2. **Надсилання некоректного запиту на створення клієнта.** Запит `POST /v1/clients` із некоректними або відсутніми обов’язковими полями повертає статус `400 Bad Request`. У відповіді міститься тип помилки `Validation` та перелік помилок перевірки полів.
+3. **Отримання списку договорів.** Запит `GET /v1/contracts` успішно повертає договори разом із вкладеними даними клієнтів. Структура договору та вкладеного клієнта відповідає `ContractResponseDTO` і `ClientResponseDTO`.
+4. **Надсилання некоректного запиту на створення договору.** Запит `POST /v1/contracts` із некоректними даними повертає статус `400 Bad Request` та повідомлення про помилки валідації.
+
+Отже, перевірено як відхилення некоректних даних на рівні middleware, так і формування успішних відповідей за допомогою DTO.
+
+## 7. Використані технології
+
+- Node.js;
+- TypeScript;
+- Express.js;
+- TypeORM;
+- PostgreSQL;
+- validator;
+- JWT;
+- Postman.
+
+## 8. Структура проєкту
+
+Основні каталоги та файли, що використовуються в роботі:
+
+```text
+src/
+├── controllers/                 # Контролери обробки HTTP-запитів
+├── services/                    # Сервісний шар із логікою роботи з сутностями
+├── middleware/                  # Проміжне програмне забезпечення
+│   └── validation/              # Middleware-функції валідації
+├── dto/                         # DTO для відповідей API
+├── orm/
+│   ├── entities/                # Сутності TypeORM
+│   ├── config/                  # Конфігурація підключення до БД
+│   └── migrations/              # Міграції бази даних
+├── routes/                      # Маршрути REST API
+└── utils/
+    └── response/
+        └── custom-error/        # CustomError та типи помилок
+```
+
+## 9. Перевірка типів TypeScript
+
+Для перевірки відповідності типів у проєкті виконано команду:
 
 ```bash
-git clone https://github.com/University-of-Intelligent-Technologies/se-backend-boilerplate.git
-cd se-backend-boilerplate
+npm run tsc
 ```
 
-## 3. Запуск крок за кроком
+Перевірка завершилася успішно, помилок TypeScript не виявлено.
 
-```bash
-npm install                                                             # 1. залежності
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db_postgres   # 2. база в Docker
-npm run migration:run                                                   # 3. таблиці (лише перший раз)
-npm run seed:run                                                        # 4. тестові користувачі (лише перший раз)
-npm run dev                                                             # 5. API
-```
+## 10. Результати роботи
 
-У терміналі мають з'явитися `Server running on port 4000` і `Database connection success`. API: <http://localhost:4000/v1>. PostgreSQL слухає `localhost:8432` (користувач `walter`, пароль `white`, база `boilerplate`, усе в `.env`). Код перезапускається сам після збереження файлу.
+У межах лабораторно-практичної роботи №6 виконано рефакторинг бекенд-додатку системи обліку клієнтів та договорів агентства нерухомості.
 
-**Перевірка.** Тестові користувачі: `admin@admin.com` (роль ADMINISTRATOR) і `standard@standard.com` (STANDARD), пароль у всіх `pass1`.
+Створено сервісний шар для клієнтів, договорів і користувачів. Логіку взаємодії з репозиторіями винесено з контролерів у відповідні сервіси.
 
-PowerShell (Windows):
+Реалізовано middleware-валідацію даних для створення та редагування клієнтів і договорів. Перевірки виконуються до виклику контролерів, а некоректні запити повертають помилку `400 Bad Request`.
 
-```powershell
-$r = Invoke-RestMethod -Method Post -Uri http://localhost:4000/v1/auth/login -ContentType 'application/json' -Body '{"email":"admin@admin.com","password":"pass1"}'
-$r.data                                                                 # Bearer eyJ...
-Invoke-RestMethod -Uri http://localhost:4000/v1/users -Headers @{ Authorization = $r.data }
-```
+Створено `ClientResponseDTO` та `ContractResponseDTO`, які визначають контрольовану структуру відповідей API. DTO використовуються під час створення та отримання клієнтів і договорів.
 
-curl (macOS / Linux):
+Роботу API перевірено за допомогою Postman. Перевірку типів TypeScript виконано успішно.
 
-```bash
-curl -X POST http://localhost:4000/v1/auth/login -H 'Content-Type: application/json' -d '{"email":"admin@admin.com","password":"pass1"}'
-curl http://localhost:4000/v1/users -H 'Authorization: Bearer <токен з попередньої відповіді>'
-```
+Оновлений проєкт додано до папки `workshop_6` існуючого GitHub-репозиторію та опубліковано у гілці `main`.
 
-Зручніше — Postman: імпортуйте колекцію й оточення з теки [`postman`](./postman).
-
-Маршрути: `POST /v1/auth/login`, `POST /v1/auth/register`, `POST /v1/auth/change-password`; `GET /v1/users` (лише адміністратор); `GET | PATCH | DELETE /v1/users/:id` (адміністратор або сам користувач).
-
-Наступного разу достатньо кроків 2 і 5: дані бази зберігаються в томі Docker.
-
-## 4. Запуск з дебагером
-
-- **VS Code:** панель Run and Debug → конфігурація **«API: npm run dev (debug)»** → F5. Поставте брейкпоінт, наприклад у `src/controllers/auth/login.ts`, і надішліть запит на логін.
-- **WebStorm:** відкрийте `package.json` → ▶ біля скрипту `dev` → **Debug 'dev'**.
-- **Будь-яка IDE:** `npm run dev:debug` запускає API з інспектором на порту 9229; далі під'єднайтеся до нього (VS Code: «API: attach to npm run dev:debug»; WebStorm: Run → Attach to Node.js/Chrome, порт 9229, Reconnect automatically).
-
-База має бути запущена (крок 2 вище).
-
-## 5. З'єднання з фронтендом
-
-- Адреса API: `http://localhost:4000/v1` (у фронтенді — змінна `VITE_API_URL`).
-- CORS дозволено для будь-якого origin, тож фронтенд на `http://localhost:5173` працює без проксі.
-- Логін повертає `{ "message": "...", "data": "Bearer <jwt>" }`. Значення `data` передавайте як є в заголовку `Authorization`.
-- Токен живе 15 хвилин (`JWT_EXPIRATION` у `.env`). Кожна успішна відповідь на захищений маршрут містить оновлений токен у заголовку `token` — браузер його бачить (`Access-Control-Expose-Headers: token`).
-- Коди помилок: `401` — немає токена або він недійсний/прострочений; `403` — бракує прав; `400` — помилка валідації (деталі в `errorsValidation`); **неправильні email чи пароль при логіні дають `404`**.
-
-## 6. Усе в Docker
-
-Якщо не потрібен дебагер на хості, усе можна запустити однією командою (замість кроків 2–5):
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
-```
-
-Контейнер дочекається бази, виконає міграції й сиди і запустить API на порту 4000 (код з теки проєкту, зміни підхоплюються). Зупинка — Ctrl+C. Тести в окремому контейнері:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml exec be_boilerplate_test npm test
-```
-
-Не запускайте одночасно цей режим і `npm run dev`: обидва займають порт 4000.
-
-## 7. Без Docker: свій PostgreSQL
-
-Якщо Docker не встановлюється, підійде локальний PostgreSQL 14+. Створіть користувача й базу (psql або pgAdmin → Query Tool), **кожну команду окремо**: разом вони дають помилку `CREATE DATABASE cannot run inside a transaction block`.
-
-```sql
-CREATE ROLE walter LOGIN PASSWORD 'white';
-```
-
-```sql
-CREATE DATABASE boilerplate OWNER walter;
-```
-
-У `.env` змініть порт: `PG_PORT=5432` (`PG_HOST=localhost` лишається). Далі кроки 3–5 розділу «Запуск».
-
-## 8. Корисні команди
-
-| Команда                                                                  | Що робить                                                                  |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| `npm run dev` / `npm run dev:debug`                                      | API з автоперезапуском / те саме з інспектором на 9229                     |
-| `npm run lint` / `npm run lint-fix`                                      | ESLint і перевірка типів / автовиправлення                                 |
-| `npm run build`, `npm start`                                             | збірка в `dist/` і запуск зібраного                                        |
-| `npm test`                                                               | тести (потрібна база; зупиніть `npm run dev`, бо тести займають порт 4000) |
-| `npm run migration:generate -- AddProducts`                              | згенерувати міграцію зі змін у сутностях                                   |
-| `npm run migration:run` / `migration:revert`                             | застосувати / відкотити останню міграцію                                   |
-| `npm run seed:run`                                                       | тестові дані                                                               |
-| `docker compose -f docker-compose.yml -f docker-compose.dev.yml stop`    | зупинити контейнери (дані лишаються)                                       |
-| `docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v` | видалити контейнери **разом із даними бази**                               |
-
-## 9. Типові проблеми
-
-- **`npm : File ...\npm.ps1 cannot be loaded because running scripts is disabled`** (PowerShell) — один раз виконайте `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` або працюйте в `cmd`.
-- **`port is already allocated` / `EADDRINUSE`** — порт 8432 чи 4000 зайнятий (інший контейнер, інша копія проєкту, `npm run dev` в іншому вікні). Подивіться `docker ps`, зупиніть зайве; або змініть порт: API — `PORT` у `.env`, база — `ports` у `docker-compose.dev.yml` і `PG_PORT` у `.env`.
-- **`error during connect` / `Cannot connect to the Docker daemon`** — Docker Desktop не запущено. **`WSL 2 is not installed`** — виконайте `wsl --install` у PowerShell від адміністратора й перезавантажтеся.
-- **`ECONNREFUSED 127.0.0.1:8432`** — контейнер бази не запущено або він ще стартує: `docker ps`, потім повторіть.
-- **`password authentication failed for user "walter"`** — том бази лишився від запуску з іншими налаштуваннями. Перестворіть (дані зникнуть): `docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v`, далі кроки 2–4.
-- **Git не приймає коміт** (`subject may not be empty`, `type may not be empty`) — повідомлення мають бути у форматі Conventional Commits: `feat: add Product entity`, `fix: validate price`. Перед `git push` автоматично виконується `npm run build`, тож помилки компіляції не дадуть запушити.
-
-## 10. Структура
-
-`src/routes` — маршрути (`/v1/...`) → `src/middleware` (JWT, ролі, валідація) → `src/controllers` → `src/orm/entities` (сутності TypeORM); `src/orm/migrations` і `src/orm/seeds` — міграції й тестові дані; `.env` — налаштування.
-
-## 11. Чим відрізняється від оригіналу
-
-- Переноси рядків LF для всіх файлів (`.gitattributes`): скрипти в контейнерах не ламаються на Windows.
-- База на порту 8432 (5432 часто зайнятий локальним PostgreSQL), дані в іменованому томі Docker, без фіксованих імен контейнерів.
-- `npm run dev` на хості працює одразу: `.env` дивиться на `localhost:8432`, `cross-env` у скриптах, CLI TypeORM викликається так, що працює й на Windows.
-- Сутність `User` узгоджена з міграцією: `migration:generate` на свіжій базі не знаходить змін.
-- Без токена — 401 (а не 400), бракує прав — 403 (а не 401); оновлений токен у заголовку `token` видно браузеру.
-- Відповіді з помилками без стеку й без тексту SQL; битий JSON у тілі запиту — 400 у тому самому форматі.
-- `npm test` і `npm run lint` працюють на хості; Node 22 у Docker і CI; скрипт `dev:debug` і конфігурації VS Code.
-
----
-
-## Оригінальний README (англійською)
-
-[![CI][build-badge]][build-url]
-[![TypeScript][typescript-badge]][typescript-url]
-[![prettier][prettier-badge]][prettier-url]
-![Heisenberg](misc/heisenberg.png)
-
-Boilerplate with focus on best practices and painless developer experience:
-
-- Minimal setup that can be extended 🔧
-- Spin it up with single command 🌀
-- TypeScript first
-- RESTful APIs
-- JWT authentication with role based authorization
-
-## Requirements
-
-- [Node v16+](https://nodejs.org/)
-- [Docker](https://www.docker.com/)
-
-## Running
-
-_Easily set up a local development environment with single command!_
-
-- clone the repo
-- `npm run docker:dev` 🚀
-
-Visit [localhost:4000](http://localhost:4000/) or if using Postman grab [config](/postman).
-
-### _What happened_ 💥
-
-Containers created:
-
-- Postgres database container seeded with 💊 Breaking Bad characters in `Users` table (default credentials `user=walter`, `password=white` in [.env file](./.env))
-- Node (v16 Alpine) container with running boilerplate RESTful API service
-- and one Node container instance to run tests locally or in CI
-
-## Features:
-
-- [Express](https://github.com/expressjs/express) framework
-- [TypeScript v4](https://github.com/microsoft/TypeScript) codebase
-- [TypeORM](https://typeorm.io/) using Data Mapper pattern
-- [Docker](https://www.docker.com/) environment:
-  - Easily start local development using [Docker Compose](https://docs.docker.com/compose/) with single command `npm run docker:dev`
-  - Connect to different staging or production environments `npm run docker:[stage|prod]`
-  - Ready for **microservices** development and deployment.  
-    Once API changes are made, just build and push new docker image with your favourite CI/CD tool  
-    `docker build -t <username>/api-boilerplate:latest .`  
-    `docker push <username>/api-boilerplate:latest`
-  - Run unit, integration (or setup with your frontend E2E) tests as `docker exec -ti be_boilerplate_test sh` and `npm run test`
-- Contract first REST API design:
-  - never break API again with HTTP responses and requests payloads using [type definitions](./src/types/express/index.d.ts)
-  - Consistent schema error [response](./src/utils/response/custom-error/types.ts). Your frontend will always know how to handle errors thrown in `try...catch` statements 💪
-- JWT authentication and role based authorization using custom middleware
-- Set local, stage or production [environmental variables](./config) with [type definitions](./src/types/ProcessEnv.d.ts)
-- Logging with [morgan](https://github.com/expressjs/morgan)
-- Unit and integration tests with [Mocha](https://mochajs.org/) and [Chai](https://www.chaijs.com/)
-- Linting with [ESLint](https://eslint.org/)
-- [Prettier](https://prettier.io/) code formatter
-- Git hooks with [Husky](https://github.com/typicode/husky) and [lint-staged](https://github.com/okonet/lint-staged)
-- Automated npm & Docker dependency updates with [Renovate](https://github.com/renovatebot/renovate) (set to patch version only)
-- Commit messages must meet [conventional commits](https://www.conventionalcommits.org/en/v1.0.0/) format.  
-  After staging changes just run `npm run commit` and get instant feedback on your commit message formatting and be prompted for required fields by [Commitizen](https://github.com/commitizen/cz-cli)
-
-## Other awesome boilerplates:
-
-Each boilerplate comes with it's own flavor of libraries and setup, check out others:
-
-- [Express and TypeORM with TypeScript](https://github.com/typeorm/typescript-express-example)
-- [Node.js, Express.js & TypeScript Boilerplate for Web Apps](https://github.com/jverhoelen/node-express-typescript-boilerplate)
-- [Express boilerplate for building RESTful APIs](https://github.com/danielfsousa/express-rest-es2017-boilerplate)
-- [A delightful way to building a RESTful API with NodeJs & TypeScript by @w3tecch](https://github.com/w3tecch/express-typescript-boilerplate)
-
-[build-badge]: https://github.com/mkosir/express-typescript-typeorm-boilerplate/actions/workflows/main.yml/badge.svg
-[build-url]: https://github.com/mkosir/express-typescript-typeorm-boilerplate/actions/workflows/main.yml
-[typescript-badge]: https://badges.frapsoft.com/typescript/code/typescript.svg?v=101
-[typescript-url]: https://github.com/microsoft/TypeScript
-[prettier-badge]: https://img.shields.io/badge/code_style-prettier-ff69b4.svg
-[prettier-url]: https://github.com/prettier/prettier
-
-## Contributing
-
-All contributions are welcome!
+> **Примітка:** скріншоти запитів Postman із помилкою валідації `400 Bad Request` та успішною відповіддю у форматі DTO необхідно додати до звіту або репозиторію.
